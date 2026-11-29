@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 enum Role {
@@ -18,33 +18,33 @@ enum ClientStatus {
 }
 
 model User {
-  id String @id @default(uuid()) @db.Uuid
-  email String @unique
+  id String @id @default(uuid()) @db.VarChar(36)
+  email String @unique @db.VarChar(254)
   passwordHash String
   role Role @default(Client)
   failedLogins Int @default(0)
-  lockedUntil DateTime? @db.Timestamptz(3)
-  consentAt DateTime @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime? @db.DateTime(3)
+  consentAt DateTime @db.DateTime(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
   profile ClientProfile?
   refreshTokens RefreshToken[]
   passwordResets PasswordReset[]
 }
 
 model ClientProfile {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @unique @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  userId String @unique @db.VarChar(36)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName String
   whatsapp String
   package String?
   status ClientStatus @default(Pending)
-  accessEndAt DateTime? @db.Timestamptz(3)
-  activatedAt DateTime? @db.Timestamptz(3)
-  deactivatedAt DateTime? @db.Timestamptz(3)
-  reminderSentFor DateTime? @db.Timestamptz(3)
+  accessEndAt DateTime? @db.DateTime(3)
+  activatedAt DateTime? @db.DateTime(3)
+  deactivatedAt DateTime? @db.DateTime(3)
+  reminderSentFor DateTime? @db.DateTime(3)
   version Int @default(1)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
   trainingPlan TrainingPlan?
   dietPlan DietPlan?
   checkIns CheckIn[]
@@ -54,43 +54,43 @@ model ClientProfile {
 }
 
 model RefreshToken {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  userId String @db.VarChar(36)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  family String @db.Uuid
+  family String @db.VarChar(36)
   tokenHash String @unique
-  expiresAt DateTime @db.Timestamptz(3)
-  revokedAt DateTime? @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.DateTime(3)
+  revokedAt DateTime? @db.DateTime(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
   @@index([family])
   @@index([expiresAt])
 }
 
 model PasswordReset {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  userId String @db.VarChar(36)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String @unique
-  expiresAt DateTime @db.Timestamptz(3)
-  usedAt DateTime? @db.Timestamptz(3)
+  expiresAt DateTime @db.DateTime(3)
+  usedAt DateTime? @db.DateTime(3)
   @@index([expiresAt])
 }
 
 model AuditLog {
-  id String @id @default(uuid()) @db.Uuid
-  actorId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  actorId String @db.VarChar(36)
   action String
   recordId String
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
   @@index([createdAt])
 }
 
 model Exercise {
-  id String @id @default(uuid()) @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
   name String
   muscleGroup String
   youtubeVideoId String
-  notes String?
+  notes String? @db.Text
   archived Boolean @default(false)
   version Int @default(1)
   placements PlanExercise[]
@@ -99,8 +99,8 @@ model Exercise {
 }
 
 model TrainingPlan {
-  id String @id @default(uuid()) @db.Uuid
-  clientId String? @unique @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  clientId String? @unique @db.VarChar(36)
   client ClientProfile? @relation(fields: [clientId], references: [id], onDelete: Cascade)
   name String
   isTemplate Boolean @default(false)
@@ -111,8 +111,8 @@ model TrainingPlan {
 }
 
 model PlanDay {
-  id String @id @default(uuid()) @db.Uuid
-  planId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  planId String @db.VarChar(36)
   plan TrainingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   name String
   order Int
@@ -121,38 +121,38 @@ model PlanDay {
 }
 
 model PlanExercise {
-  id String @id @default(uuid()) @db.Uuid
-  dayId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  dayId String @db.VarChar(36)
   day PlanDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
-  exerciseId String @db.Uuid
+  exerciseId String @db.VarChar(36)
   exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
   sets Int
   reps String
   restSeconds Int
   tempo String?
-  note String?
+  note String? @db.Text
   order Int
   choicesLocked Boolean @default(false)
-  selectedAlternativeId String? @db.Uuid
+  selectedAlternativeId String? @db.VarChar(36)
   alternatives ExerciseAlternative[]
   @@unique([dayId, order])
 }
 
 model ExerciseAlternative {
-  id String @id @default(uuid()) @db.Uuid
-  planExerciseId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  planExerciseId String @db.VarChar(36)
   planExercise PlanExercise @relation(fields: [planExerciseId], references: [id], onDelete: Cascade)
-  exerciseId String @db.Uuid
+  exerciseId String @db.VarChar(36)
   exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
   sets Int?
   reps String?
-  note String?
+  note String? @db.Text
   @@unique([planExerciseId, exerciseId])
 }
 
 model DietPlan {
-  id String @id @default(uuid()) @db.Uuid
-  clientId String? @unique @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  clientId String? @unique @db.VarChar(36)
   client ClientProfile? @relation(fields: [clientId], references: [id], onDelete: Cascade)
   name String
   isTemplate Boolean @default(false)
@@ -167,8 +167,8 @@ model DietPlan {
 }
 
 model Meal {
-  id String @id @default(uuid()) @db.Uuid
-  planId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  planId String @db.VarChar(36)
   plan DietPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   name String
   time String?
@@ -179,8 +179,8 @@ model Meal {
 }
 
 model MealOption {
-  id String @id @default(uuid()) @db.Uuid
-  mealId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  mealId String @db.VarChar(36)
   meal Meal @relation(fields: [mealId], references: [id], onDelete: Cascade)
   name String
   calories Int
@@ -192,8 +192,8 @@ model MealOption {
 }
 
 model MealOptionItem {
-  id String @id @default(uuid()) @db.Uuid
-  optionId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  optionId String @db.VarChar(36)
   option MealOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
   food String
   quantity Float
@@ -201,25 +201,25 @@ model MealOptionItem {
 }
 
 model ClientMealSelection {
-  id String @id @default(uuid()) @db.Uuid
-  mealId String @unique @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  mealId String @unique @db.VarChar(36)
   meal Meal @relation(fields: [mealId], references: [id], onDelete: Cascade)
-  optionId String @db.Uuid
+  optionId String @db.VarChar(36)
   option MealOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
   locked Boolean @default(false)
 }
 
 model CheckIn {
-  id String @id @default(uuid()) @db.Uuid
-  clientId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  clientId String @db.VarChar(36)
   client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
   weight Float
   measurements Json
   energy Int
-  notes String?
-  feedback String?
+  notes String? @db.Text
+  feedback String? @db.Text
   version Int @default(1)
-  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  recordedAt DateTime @default(now()) @db.DateTime(3)
   localDate String
   photos ProgressPhoto[]
   @@index([clientId, recordedAt])
@@ -227,27 +227,27 @@ model CheckIn {
 }
 
 model ProgressPhoto {
-  id String @id @default(uuid()) @db.Uuid
-  checkInId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  checkInId String @db.VarChar(36)
   checkIn CheckIn @relation(fields: [checkInId], references: [id], onDelete: Cascade)
-  publicId String @unique
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  publicId String @unique @db.VarChar(255)
+  createdAt DateTime @default(now()) @db.DateTime(3)
   @@index([checkInId])
 }
 
 model WorkoutLog {
-  id String @id @default(uuid()) @db.Uuid
-  clientId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  clientId String @db.VarChar(36)
   client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  planExerciseId String @db.Uuid
-  exerciseId String @db.Uuid
+  planExerciseId String @db.VarChar(36)
+  exerciseId String @db.VarChar(36)
   exerciseName String
-  alternativeId String? @db.Uuid
+  alternativeId String? @db.VarChar(36)
   sets Int
   reps String
-  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  recordedAt DateTime @default(now()) @db.DateTime(3)
   localDate String
-  note String?
+  note String? @db.Text
   workoutSets WorkoutSet[]
   @@index([clientId, recordedAt])
   @@index([clientId, localDate])
@@ -255,8 +255,8 @@ model WorkoutLog {
 }
 
 model WorkoutSet {
-  id String @id @default(uuid()) @db.Uuid
-  workoutLogId String @db.Uuid
+  id String @id @default(uuid()) @db.VarChar(36)
+  workoutLogId String @db.VarChar(36)
   workoutLog WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
   setNumber Int
   weightKg Decimal @db.Decimal(5, 2)

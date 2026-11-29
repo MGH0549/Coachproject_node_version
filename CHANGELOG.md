@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replaced PostgreSQL with MySQL 8 / MariaDB, a fresh utf8mb4/utf8mb4_unicode_ci initial migration, UUID strings and UTC DATETIME(3), and a five-connection MariaDB adapter with verified TLS support.
+- Replaced coach provisioning advisory SQL with Serializable predicate locking. Fixed repeatable-read stale selection locks on workout writes and serialized refresh-family rotation/revocation.
+- Added real MySQL coverage for Arabic/English searches, Arabic round trips, Decimal/JSON values, UTC across Cairo midnight, optimistic concurrency, selection locks and refresh-family races. Updated local setup and CI.
+
 - Added strength sessions and a `WorkoutSet` Prisma migration linked to existing workout logs, with quarter-kilogram weights, repetitions, optional notes and an atomic ten-set limit per exercise per Cairo day.
 - Added Active-only client save/edit/delete, paged exercise history and overview routes, plus read-only coach history. Plan ownership, alternatives and existing selection locks are enforced.
 - Added API best-set, heaviest-weight, Epley estimated 1RM and latest-session trend calculations. Strength sessions and sets are included in privacy exports and cascading deletion.

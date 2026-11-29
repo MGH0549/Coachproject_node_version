@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { mysqlAdapter } from '../src/infrastructure/database/mysql-adapter';
 import { ArgonCrypto } from '../src/infrastructure/auth/crypto';
 async function main() {
   const email = process.env.COACH_EMAIL?.toLowerCase();
@@ -18,23 +18,25 @@ async function main() {
       'Set COACH_EMAIL and COACH_PASSWORD (12–128 characters, letters and digits) in your environment',
     );
   const db = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    adapter: mysqlAdapter(process.env.DATABASE_URL ?? ''),
   });
   try {
-    await db.$transaction(async (tx) => {
-      // One coach today. Serialize provisioning without placing credentials in a migration.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(70300601)::text`;
-      if (await tx.user.count({ where: { role: 'Coach' } }))
-        throw new Error('A coach already exists');
-      await tx.user.create({
-        data: {
-          email,
-          passwordHash: await new ArgonCrypto().hash(password),
-          role: 'Coach',
-          consentAt: new Date(),
-        },
-      });
-    });
+    await db.$transaction(
+      async (tx) => {
+        // Serializable predicate locking prevents simultaneous first-coach creation.
+        if (await tx.user.count({ where: { role: 'Coach' } }))
+          throw new Error('A coach already exists');
+        await tx.user.create({
+          data: {
+            email,
+            passwordHash: await new ArgonCrypto().hash(password),
+            role: 'Coach',
+            consentAt: new Date(),
+          },
+        });
+      },
+      { isolationLevel: 'Serializable' },
+    );
     console.log('Coach created');
   } finally {
     await db.$disconnect();

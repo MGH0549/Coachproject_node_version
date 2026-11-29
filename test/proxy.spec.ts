@@ -8,7 +8,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnvironment } from '../src/config/environment';
 
 const environment = {
-  DATABASE_URL: 'postgresql://localhost/coaching_test',
+  DATABASE_URL: 'mysql://localhost/coaching_test',
   JWT_SECRET: 'a'.repeat(32),
   APP_ORIGIN: 'http://localhost:4200',
   PUBLIC_APP_URL: 'http://localhost:4200',

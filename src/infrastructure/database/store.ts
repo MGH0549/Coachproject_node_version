@@ -130,6 +130,11 @@ export class PrismaStore implements Store {
     now: Date,
   ) {
     return this.db.$transaction(async (tx) => {
+      // Serialize family rotation/revocation, including rotations of descendants.
+      await tx.user.update({
+        where: { id: next.userId },
+        data: { failedLogins: { increment: 0 } },
+      });
       const changed = await tx.refreshToken.updateMany({
         where: { id: oldId, revokedAt: null, expiresAt: { gt: now } },
         data: { revokedAt: now },
@@ -140,9 +145,17 @@ export class PrismaStore implements Store {
     });
   }
   async revokeFamily(family: string, now: Date) {
-    await this.db.refreshToken.updateMany({
-      where: { family, revokedAt: null },
-      data: { revokedAt: now },
+    const token = await this.db.refreshToken.findFirst({ where: { family } });
+    if (!token) return;
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: token.userId },
+        data: { failedLogins: { increment: 0 } },
+      });
+      await tx.refreshToken.updateMany({
+        where: { family, revokedAt: null },
+        data: { revokedAt: now },
+      });
     });
   }
   async createReset(userId: string, tokenHash: string, expiresAt: Date) {
@@ -209,9 +222,9 @@ export class PrismaStore implements Store {
         q.search
           ? {
               OR: [
-                { fullName: { contains: q.search, mode: 'insensitive' } },
+                { fullName: { contains: q.search } },
                 {
-                  user: { email: { contains: q.search, mode: 'insensitive' } },
+                  user: { email: { contains: q.search } },
                 },
               ],
             }
@@ -258,9 +271,7 @@ export class PrismaStore implements Store {
     const where: Prisma.ExerciseWhereInput = {
       archived: q.archived ?? false,
       ...(q.muscleGroup ? { muscleGroup: q.muscleGroup } : {}),
-      ...(q.search
-        ? { name: { contains: q.search, mode: 'insensitive' } }
-        : {}),
+      ...(q.search ? { name: { contains: q.search } } : {}),
     };
     const [items, total] = await this.db.$transaction([
       this.db.exercise.findMany({
@@ -595,9 +606,7 @@ export class PrismaStore implements Store {
   async templates(kind: 'training' | 'diet', q: PageQuery) {
     const where = {
       isTemplate: true,
-      ...(q.search
-        ? { name: { contains: q.search, mode: 'insensitive' as const } }
-        : {}),
+      ...(q.search ? { name: { contains: q.search } } : {}),
     };
     const select = { id: true, name: true, version: true } as const;
     if (kind === 'training') {
@@ -784,15 +793,13 @@ export class PrismaStore implements Store {
         data: { version: { increment: 0 } },
       });
       if (!client.count) return 'missing';
-      const plan = await tx.trainingPlan.findUnique({ where: { clientId } });
-      if (!plan) return 'missing';
-      await tx.trainingPlan.update({
-        where: { id: plan.id },
+      // Lock before the first read so REPEATABLE READ sees committed choices.
+      await tx.trainingPlan.updateMany({
+        where: { clientId },
         data: { version: { increment: 0 } },
       });
-      const fresh = await tx.trainingPlan.findUniqueOrThrow({
-        where: { id: plan.id },
-      });
+      const plan = await tx.trainingPlan.findUnique({ where: { clientId } });
+      if (!plan) return 'missing';
       const placement = await tx.planExercise.findFirst({
         where: { id: input.planExerciseId, day: { planId: plan.id } },
         include: {
@@ -807,7 +814,7 @@ export class PrismaStore implements Store {
         : null;
       if (alternativeId && !alternative) return 'missing';
       if (
-        (fresh.choicesLocked || placement.choicesLocked) &&
+        (plan.choicesLocked || placement.choicesLocked) &&
         alternativeId !== placement.selectedAlternativeId
       )
         return 'locked';
@@ -940,16 +947,13 @@ export class PrismaStore implements Store {
     localDate: string,
   ): ReturnType<Store['logWorkout']> {
     return this.db.$transaction(async (tx) => {
-      const plan = await tx.trainingPlan.findUnique({ where: { clientId } });
-      if (!plan) return 'missing';
-      // Lock the plan row so edits/choice locks cannot race this insert.
-      await tx.trainingPlan.update({
-        where: { id: plan.id },
+      // Lock before the first read so REPEATABLE READ sees committed choices.
+      await tx.trainingPlan.updateMany({
+        where: { clientId },
         data: { version: { increment: 0 } },
       });
-      const fresh = await tx.trainingPlan.findUniqueOrThrow({
-        where: { id: plan.id },
-      });
+      const plan = await tx.trainingPlan.findUnique({ where: { clientId } });
+      if (!plan) return 'missing';
       const e = await tx.planExercise.findFirst({
         where: { id: placementId, day: { planId: plan.id } },
         include: {
@@ -963,7 +967,7 @@ export class PrismaStore implements Store {
         : null;
       if (alternativeId && !alternative) return 'missing';
       if (
-        (fresh.choicesLocked || e.choicesLocked) &&
+        (plan.choicesLocked || e.choicesLocked) &&
         alternativeId !== e.selectedAlternativeId
       )
         return 'locked';

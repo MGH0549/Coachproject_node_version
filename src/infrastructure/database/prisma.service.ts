@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { mysqlAdapter } from './mysql-adapter';
 import { ConfigService } from '@nestjs/config';
 @Injectable()
 export class PrismaService
@@ -9,10 +9,7 @@ export class PrismaService
 {
   constructor(config: ConfigService) {
     super({
-      adapter: new PrismaPg({
-        connectionString: config.getOrThrow<string>('DATABASE_URL'),
-        max: 10,
-      }),
+      adapter: mysqlAdapter(config.getOrThrow<string>('DATABASE_URL')),
     });
   }
   async onModuleInit() {

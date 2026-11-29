@@ -5,8 +5,8 @@ export function validateEnvironment(env: Record<string, unknown>) {
     return value;
   };
   const database = required('DATABASE_URL');
-  if (!/^postgres(ql)?:\/\//.test(database))
-    throw new Error('DATABASE_URL must use PostgreSQL');
+  if (!/^mysql:\/\//.test(database))
+    throw new Error('DATABASE_URL must use mysql://');
   const secret = required('JWT_SECRET');
   if (secret.length < 32 || secret.includes('replace-with'))
     throw new Error('JWT_SECRET must contain at least 32 random characters');

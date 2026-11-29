@@ -26,7 +26,7 @@ process.env.PUBLIC_APP_URL ??= 'http://localhost:4200';
 process.env.COACH_WHATSAPP ??= '201000000000';
 process.env.NODE_ENV = 'test';
 
-describe('strength log PostgreSQL API', () => {
+describe('strength log MySQL API', () => {
   let app: NestFastifyApplication;
   let db: PrismaService;
   let clock: CairoClock;

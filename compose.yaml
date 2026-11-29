@@ -1,19 +1,30 @@
 services:
-  postgres:
-    image: postgres:17-alpine
+  mysql:
+    image: mysql:8.4
+    command:
+      [
+        '--character-set-server=utf8mb4',
+        '--collation-server=utf8mb4_unicode_ci',
+        '--default-time-zone=+00:00',
+      ]
     environment:
-      POSTGRES_USER: coach
-      POSTGRES_PASSWORD: localdevelopment
-      POSTGRES_DB: coaching
+      MYSQL_ROOT_PASSWORD: localrootdevelopment
+      MYSQL_USER: coach
+      MYSQL_PASSWORD: localdevelopment
+      MYSQL_DATABASE: coaching
       TZ: UTC
     ports:
-      - '127.0.0.1:5432:5432'
+      - '127.0.0.1:3306:3306'
     volumes:
-      - coaching-data:/var/lib/postgresql/data
+      - coaching-mysql-data:/var/lib/mysql
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U coach -d coaching']
+      test:
+        [
+          'CMD-SHELL',
+          'mysqladmin ping -h 127.0.0.1 -u coach -p$$MYSQL_PASSWORD --silent',
+        ]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 20
 volumes:
-  coaching-data:
+  coaching-mysql-data:

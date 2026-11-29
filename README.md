@@ -1,15 +1,15 @@
 # Coaching Platform API
 
-Backend implementation of the supplied Node.js/PostgreSQL technical plan. NestJS and Fastify expose `/api/v1`; PostgreSQL is accessed through Prisma. The backend includes client access management, the exercise library, training and diet plans, independent templates, selections and coach locks, workouts, check-ins, feedback, private photos, password recovery, reminders and privacy tools. It supports one coach and Arabic content and messages. No frontend or payment processing is included.
+Backend implementation of the supplied Node.js/MySQL technical plan. NestJS and Fastify expose `/api/v1`; MySQL is accessed through Prisma. The backend includes client access management, the exercise library, training and diet plans, independent templates, selections and coach locks, workouts, check-ins, feedback, private photos, password recovery, reminders and privacy tools. It supports one coach and Arabic content and messages. No frontend or payment processing is included.
 
 ## Local setup
 
-Use Node.js 26 LTS and PostgreSQL 17 or newer.
+Use Node.js 26 LTS and MySQL 8 / MariaDB.
 
 ```powershell
 npm.cmd ci
 Copy-Item .env.example .env
-docker compose up -d postgres
+docker compose up -d mysql
 ```
 
 Edit `.env`: set a randomly generated `JWT_SECRET`, the Angular origin and URL, and the coach's international WhatsApp number. The example database credentials are for local use only. Never commit `.env`. `COOKIE_SECURE=false` is allowed locally; production always requires secure cookies and HTTPS URLs. Configure Cloudinary and Resend to exercise real photo and email delivery. Missing credentials in development produce a retry response for photos and a delivery error code in logs for email.
@@ -24,6 +24,20 @@ npm.cmd run dev
 ```
 
 The coach command creates one coach without storing a default password; it refuses a second coach. Registration always creates a client. Swagger UI is at `http://localhost:3000/api/docs` in development. OpenAPI JSON is at `/api/docs-json`. Documentation routes are disabled in production. `npm run dev` compiles and starts the API; run it again after editing TypeScript. The production command runs compiled JavaScript with `npm start`.
+
+## Database configuration
+
+Create the database before applying migrations (for cPanel, use the database wizard and select this collation in phpMyAdmin):
+
+```sql
+CREATE DATABASE coaching CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+The initial MySQL migration creates every application table with `utf8mb4_unicode_ci`. Prisma searches use that case-insensitive collation, including mixed Arabic/English names; Arabic itself has no letter case. UUID strings remain Prisma-generated `VARCHAR(36)`. Workout weights remain `DECIMAL(5,2)`; check-in weight remains Float and measurements remain JSON with numeric values, as in the original schema.
+
+Use `mysql://USER:PASSWORD@HOST:3306/coaching`, with percent-encoded credentials. Hosted databases requiring TLS use `?sslaccept=strict`; append `&sslcert=/absolute/path/to/ca.pem` for a private CA. Certificate verification stays enabled. These URL parameters also work for Prisma migrations. The runtime adapter uses at most five connections per process and explicitly sets both the driver timezone and every database session to UTC. Configure the server default timezone as `+00:00` too, so migration and external SQL sessions use UTC. `DATETIME(3)` stores UTC milliseconds; Cairo conversion is confined to display and `localDate` calculations.
+
+Migrations were regenerated from scratch for an empty MySQL database, including strength tables. Do not apply this history to an existing PostgreSQL database. Docker uses a new MySQL-specific volume.
 
 ## Contract and client integration
 
@@ -78,18 +92,18 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Integration tests use a **dedicated** PostgreSQL database with `test` in its name. They deliberately refuse any other database and clean only their uniquely named fixtures. They use real Prisma/PostgreSQL and Supertest; Cloudinary and Resend are replaced with adapters so tests never send emails or upload health data.
+Integration tests use a **dedicated** MySQL database with `test` in its name. They deliberately refuse any other database and clean only their uniquely named fixtures. They use real Prisma/MySQL and Supertest; Cloudinary and Resend are replaced with adapters so tests never send emails or upload health data.
 
 ```powershell
-docker compose exec postgres createdb -U coach coaching_test
-$env:DATABASE_URL = 'postgresql://coach:localdevelopment@localhost:5432/coaching_test'
+docker compose exec mysql mysql -uroot -plocalrootdevelopment -e "CREATE DATABASE coaching_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON coaching_test.* TO 'coach'@'%';"
+$env:DATABASE_URL = 'mysql://coach:localdevelopment@localhost:3306/coaching_test'
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
 npm.cmd run db:deploy
 npm.cmd run test:integration
 npm.cmd run verify
 ```
 
-`npm run verify` runs typecheck, lint, unit tests, build, and the PostgreSQL integration suite in that order. Set `TEST_DATABASE_URL` and apply migrations to that dedicated database first, as above. Integration coverage includes immediate Pending login, the exact account field allowlist for every inactive status, all inactive endpoint refusals with `ACCESS_INACTIVE`, and the register-to-coach-activation dashboard flow.
+`npm run verify` runs typecheck, lint, unit tests, build, and the MySQL integration suite in that order. Set `TEST_DATABASE_URL` and apply migrations to that dedicated database first, as above. Integration coverage includes immediate Pending login, the exact account field allowlist for every inactive status, all inactive endpoint refusals with `ACCESS_INACTIVE`, and the register-to-coach-activation dashboard flow.
 
 Domain tests cover expiry, activation, extension, locks, Cairo midnight and DST changes, and photo retention. Architecture tests parse imports and reject outward dependencies from domain/application. Integration tests cover role/status/ownership rules, version conflicts, choice locks, templates, workout alternatives, photos, feedback, token rotation and replay, password recovery, lockout and deletion. CI provisions its own database, applies migrations, and runs lint/typecheck/tests/build and an audit.
 
@@ -114,7 +128,7 @@ npm run db:deploy
 node dist/main.js
 ```
 
-Apply production migrations as a controlled release step using a migration account. The API database login should have only runtime DML privileges, with a separate owner/migration account; never grant runtime superuser rights. Use a PostgreSQL connection with TLS outside localhost. Terminate HTTPS at a reverse proxy, redirect HTTP there, and block direct public access to the Node port. Forwarding headers are not trusted by default; configure a narrowly scoped proxy trust policy if you later need per-client IP rate limiting behind a proxy. Run one API instance initially: the in-memory throttler, library cache and daily scheduler assume that deployment. Before scaling, provide shared rate limiting and a singleton/locked job runner.
+Apply production migrations as a controlled release step using a migration account. The API database login should have only runtime DML privileges, with a separate owner/migration account; never grant runtime superuser rights. Use a MySQL connection with TLS outside localhost. Terminate HTTPS at a reverse proxy, redirect HTTP there, and block direct public access to the Node port. Forwarding headers are not trusted by default; configure a narrowly scoped proxy trust policy if you later need per-client IP rate limiting behind a proxy. Run one API instance initially: the in-memory throttler, library cache and daily scheduler assume that deployment. Before scaling, provide shared rate limiting and a singleton/locked job runner.
 
 All production Cloudinary and Resend credentials are required at startup. Use authenticated Cloudinary images, and verify your account permits authenticated, time-limited downloads. Check Cloudinary storage/bandwidth and regional storage settings. Verify the Resend sender domain's SPF/DKIM and set `EMAIL_FROM`. Password-reset links point to the Angular `/reset-password` screen.
 
@@ -122,7 +136,7 @@ At 09:00 Cairo daily, the scheduler sends access-end reminders `REMINDER_LEAD_DA
 
 Publish the operator's privacy policy and show it alongside the explicit registration consent in Angular before launch. Registration records the consent timestamp. Privacy exports contain personal records and five-minute download links to retained photos, including when an account is inactive. Deletion removes Cloudinary files before removing database records, and can be retried if Cloudinary is unavailable. An audit retains actor/record IDs and action names, without copied health data, for `AUDIT_RETENTION_DAYS` (default 365).
 
-Provision independent local/staging/production databases and secrets. Configure encrypted storage, daily PostgreSQL backups, monitored structured logs and health checks, and periodically restore a backup into an isolated database to verify recovery. Hosting, DNS/sender verification, production backups, alert destinations and live external-service checks require the actual hosting/service accounts; no deployment has been performed by this repository.
+Provision independent local/staging/production databases and secrets. Configure encrypted storage, daily MySQL backups, monitored structured logs and health checks, and periodically restore a backup into an isolated database to verify recovery. Hosting, DNS/sender verification, production backups, alert destinations and live external-service checks require the actual hosting/service accounts; no deployment has been performed by this repository.
 
 ## Training page weight logging
 

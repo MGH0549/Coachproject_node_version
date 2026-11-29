@@ -26,7 +26,7 @@ process.env.PUBLIC_APP_URL ??= 'http://localhost:4200';
 process.env.COACH_WHATSAPP ??= '201000000000';
 process.env.NODE_ENV = 'test';
 
-describe('PostgreSQL API integration', () => {
+describe('MySQL API integration', () => {
   let app: NestFastifyApplication;
   let db: PrismaService;
   let coachToken: string;
@@ -580,11 +580,16 @@ describe('PostgreSQL API integration', () => {
       .send({ version: diet.version, optionId: foreign.meals[0].options[0].id })
       .expect(404);
     const meal = diet.meals[0];
+    // Options have no stored order; MySQL may return UUID primary-key order.
+    const selectedOption = meal.options.find(
+      (option) => option.calories === 500,
+    )!;
+    const otherOption = meal.options.find((option) => option.calories === 400)!;
     diet = (
       await client()
         .put(`/api/v1/me/diet/meals/${meal.id}/selection`)
         .set(asClient())
-        .send({ version: diet.version, optionId: meal.options[1].id })
+        .send({ version: diet.version, optionId: selectedOption.id })
         .expect(200)
     ).body;
     expect(
@@ -599,7 +604,7 @@ describe('PostgreSQL API integration', () => {
         .set(asCoach())
         .send({
           version: diet.version,
-          optionId: meal.options[1].id,
+          optionId: selectedOption.id,
           locked: true,
         })
         .expect(200)
@@ -607,7 +612,7 @@ describe('PostgreSQL API integration', () => {
     await client()
       .put(`/api/v1/me/diet/meals/${meal.id}/selection`)
       .set(asClient())
-      .send({ version: diet.version, optionId: meal.options[0].id })
+      .send({ version: diet.version, optionId: otherOption.id })
       .expect(403);
     diet = (
       await client()
@@ -619,7 +624,7 @@ describe('PostgreSQL API integration', () => {
     await client()
       .put(`/api/v1/me/diet/meals/${meal.id}/selection`)
       .set(asClient())
-      .send({ version: diet.version, optionId: meal.options[1].id })
+      .send({ version: diet.version, optionId: selectedOption.id })
       .expect(403);
   });
   it('stores check-ins separately from photo uploads and isolates progress, photos and feedback', async () => {
@@ -758,6 +763,33 @@ describe('PostgreSQL API integration', () => {
     await client()
       .post('/api/v1/auth/refresh')
       .set('Cookie', cookie)
+      .set('Origin', process.env.APP_ORIGIN!)
+      .expect(401);
+    const concurrentLogin = await client()
+      .post('/api/v1/auth/login')
+      .send({ email, password })
+      .expect(200);
+    const sharedCookie = concurrentLogin.headers['set-cookie'][0].split(';')[0];
+    const rotations = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        client()
+          .post('/api/v1/auth/refresh')
+          .set('Cookie', sharedCookie)
+          .set('Origin', process.env.APP_ORIGIN!),
+      ),
+    );
+    expect(
+      rotations.filter((response) => response.status === 200),
+    ).toHaveLength(1);
+    const replays = rotations.filter((response) => response.status === 401);
+    expect(replays).toHaveLength(4);
+    expect(
+      replays.every((response) => response.body.code === 'SESSION_REUSED'),
+    ).toBe(true);
+    const winner = rotations.find((response) => response.status === 200)!;
+    await client()
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', winner.headers['set-cookie'][0].split(';')[0])
       .set('Origin', process.env.APP_ORIGIN!)
       .expect(401);
   });
